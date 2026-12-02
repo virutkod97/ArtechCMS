@@ -53,14 +53,40 @@ if not exist "!NSSM!" (
   pause & exit /b 1
 )
 
-REM 4) Don ban cu (Task Scheduler / service pywin32 / service nssm cu)
-echo [*] Don dep ban cu ^(neu co^) ...
+REM 4) CHECK + DON SACH TRIEN KHAI CU
+echo [*] Kiem tra ban trien khai cu ...
+set "FOUNDOLD="
+schtasks /Query /TN ArtechCMS >nul 2>&1 && ( set "FOUNDOLD=1" & echo     - Tim thay Task Scheduler cu "ArtechCMS" )
+sc query ArtechCMS >nul 2>&1 && ( set "FOUNDOLD=1" & echo     - Tim thay dich vu cu "ArtechCMS" )
+if defined FOUNDOLD ( echo [*] Dang don sach ban cu ... ) else ( echo [*] Khong co ban cu - cai moi. )
+
+REM 4a) Go Task Scheduler cu (ban chay nen bang schtasks)
 schtasks /End /TN ArtechCMS >nul 2>&1
 schtasks /Delete /TN ArtechCMS /F >nul 2>&1
+
+REM 4b) Go dich vu cu (NSSM va/hoac pywin32)
 "!NSSM!" stop ArtechCMS >nul 2>&1
 "!NSSM!" remove ArtechCMS confirm >nul 2>&1
 sc stop ArtechCMS >nul 2>&1
 sc delete ArtechCMS >nul 2>&1
+
+REM 4c) Dung dung cac tien trinh cu CHAY TU DUNG THU MUC NAY (khong dung cham python khac tren may)
+echo [*] Dung tien trinh cu cua ArtechCMS ^(neu con^) ...
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$d='%CD%'; Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -and ($_.CommandLine -like ('*'+$d+'*')) -and ($_.Name -match 'python' -or $_.CommandLine -like '*app.py*' -or $_.CommandLine -like '*run-background.bat*') } | ForEach-Object { try{ Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }catch{} }" >nul 2>&1
+
+REM 4d) Cho cong 8787 nha ra (toi da ~10s)
+set /a _w=0
+:waitport
+netstat -ano | findstr /R /C:":8787 .*LISTENING" >nul 2>&1 || goto portfree
+set /a _w+=1
+if !_w! GEQ 10 goto portfree
+ping -n 2 127.0.0.1 >nul
+goto waitport
+:portfree
+
+REM 4e) Xoa file launcher cu khong con dung (neu ban cu de lai)
+if exist "run-background.bat" del /q "run-background.bat" >nul 2>&1
+if exist "service.py" del /q "service.py" >nul 2>&1
 
 REM 5) Tao Windows Service
 echo [*] Tao dich vu ArtechCMS ...
