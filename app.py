@@ -135,10 +135,13 @@ def _get_online(did):
 
 
 # ------------------------------------------------------------------ persistent login sessions
-# Once logged in to a device, keep the connection open with a periodic keepalive so
-# the device's single login slot stays held and other clients (PhoneRec, ...) get
-# "busy" instead of stealing the session. `_dev_lock` still rejects *our own*
-# overlapping operations; `sess.lock` serialises socket use against the keepalive.
+# Mục tiêu: thiết bị LUÔN có đúng 1 phiên của ArtechCMS, không bao giờ để trống,
+# nên client khác (biết mật khẩu) không thể tranh phiên.
+#   - Lúc rảnh: keepalive giữ phiên (đèn xanh/đỏ).
+#   - Khi có thao tác (tải tự động/thủ công, nhật ký, nghe): chính thao tác đó
+#     dùng LẠI phiên đang giữ (keepalive tạm ngưng chạm socket) -> đèn vàng.
+#     Phiên không bị đóng nên slot không bao giờ trống; xong việc keepalive giữ tiếp.
+# `_dev_lock` chặn thao tác chồng nhau của chính ta; `sess.lock` tách keepalive khỏi thao tác.
 sessions = SessionManager(lambda did: db.get_device(did), log=log)
 
 
@@ -430,7 +433,21 @@ def api_add_device():
 def api_update_device(did):
     require_manage(); require_device(did)
     db.update_device(did, request.get_json(force=True))
-    sessions.drop(did)   # host/credentials may have changed: drop held login, reconnect next cycle
+    # host/credentials may have changed: drop the old held login and grab a fresh one
+    # RIGHT AWAY so the device never has an empty slot (unless it was just paused).
+    sessions.drop(did)
+    d2 = db.get_device(did)
+    if d2 and d2.get("enabled"):
+        try:
+            s = sessions.get(did)
+            with s.lock:
+                s.get()
+            _set_online(did, True, "Online")
+        except Exception as e:
+            _probe_backoff[did] = time.time() + HEALTH_RETRY_DOWN
+            _set_online(did, False, str(e))
+    else:
+        _set_online(did, None, "Tạm dừng")
     return jsonify({"ok": True})
 
 @app.route("/api/devices/<int:did>", methods=["DELETE"])
@@ -492,10 +509,10 @@ def api_stop(did):
 
 @app.route("/api/devices/test", methods=["POST"])
 def api_test_unsaved():
-    """Test a 6066 login from the form values, BEFORE the device is saved.
-    Body: {host, port, user, password, id?}. On an existing device (id) a blank
-    password means 'use the saved one', and its held session is dropped first so
-    the probe doesn't collide with our own login slot."""
+    """Test a 6066 login from the form values.
+    - Thiết bị MỚI (chưa có id): mở kết nối thử rồi đóng ngay (login_probe).
+    - Thiết bị đã lưu (id): KHÔNG nhả phiên đang giữ (để không bao giờ có slot
+      trống); chỉ kiểm tra phiên sống và báo kết quả."""
     require_manage()
     b = request.get_json(force=True) or {}
     host = (b.get("host") or "").strip()
@@ -504,28 +521,29 @@ def api_test_unsaved():
     did = b.get("id")
     try: did = int(did) if did else None
     except Exception: did = None
-    pw = b.get("password") or ""
     if did:
         require_device(did)
-        if not pw:
-            saved = db.get_device(did)
-            if saved: pw = saved.get("password") or ""
-    dev = {"host": host, "port": int(b.get("port") or 6066),
-           "user": (b.get("user") or "admin").strip(), "password": pw}
-    if did:
         lk = _dev_lock(did)
         if not lk.acquire(blocking=False):
-            return jsonify({"ok": False, "busy": True,
-                            "msg": "Thiết bị đang bận (có lệnh khác đang chạy). Thử lại sau."}), 409
+            return jsonify({"ok": True, "busy": True,
+                            "msg": "Thiết bị đang thao tác (phiên vẫn được giữ)."})
         try:
-            sessions.drop(did)          # free our own held slot before probing
-            res = protocol.login_probe(dev, log=log)
+            sess = sessions.get(did)
+            with sess.lock:
+                try:
+                    if not sess.is_open():
+                        sess.get()              # tái lập phiên nếu đang rớt (không để trống slot)
+                    res = {"ok": True, "msg": "Kết nối tốt, đang giữ phiên."}
+                except Exception as e:
+                    res = {"ok": False, "msg": "Đăng nhập thất bại: %s" % e}
         finally:
             lk.release()
         _set_online(did, bool(res.get("ok")), res.get("msg", ""))
-    else:
-        res = protocol.login_probe(dev, log=log)
-    return jsonify(res)
+        return jsonify(res)
+    # new/unsaved device: safe to probe (we hold no session for it yet)
+    dev = {"host": host, "port": int(b.get("port") or 6066),
+           "user": (b.get("user") or "admin").strip(), "password": b.get("password") or ""}
+    return jsonify(protocol.login_probe(dev, log=log))
 
 @app.route("/api/devices/<int:did>/test", methods=["POST"])
 def api_test_device(did):
@@ -542,19 +560,17 @@ def api_test_device(did):
         ok, msg = ftp_downloader.probe(d["host"], d.get("ftp_port", 21), user, pw)
         log("[test ftp %s] %s" % (d["host"], msg))
         return jsonify({"ok": ok, "msg": msg})
-    # standalone db6066: a successful 6066 login is all that's needed.
-    # Reuse the persistent session so testing doesn't fight our own held login slot:
-    # reset -> re-login verifies the credentials AND leaves the session held.
+    # standalone db6066: kiểm tra phiên đang giữ, KHÔNG reset (không để slot trống).
     lk = _dev_lock(did)
     if not lk.acquire(blocking=False):
-        return jsonify({"ok": False, "busy": True, "msg": "Thiết bị đang bận (có lệnh khác đang chạy). Thử lại sau."}), 409
+        return jsonify({"ok": True, "busy": True, "msg": "Thiết bị đang thao tác (phiên vẫn được giữ)."})
     try:
         sess = sessions.get(did)
         with sess.lock:
-            sess.reset()
             try:
-                sess.get()
-                res = {"ok": True, "msg": "Đăng nhập thành công. Đã giữ phiên để tránh client khác chiếm."}
+                if not sess.is_open():
+                    sess.get()
+                res = {"ok": True, "msg": "Kết nối tốt, đang giữ phiên."}
             except Exception as e:
                 res = {"ok": False, "msg": "Đăng nhập thất bại: %s" % e}
     finally:
