@@ -450,23 +450,31 @@ def login_and_handshake(device, log=lambda *a: None):
     host = device["host"]; port = int(device.get("port", PORT))
     s = socket.create_connection((host, port), timeout=10)
     conn = FrameConn(s)
-    cip = device.get("client_ip") or local_ip(host)
-    # build_login() returns the full 322-byte frame; strip its 4-byte len+cmd+sub header
-    conn.send(0x01, 0x00, build_login(device.get("user", "admin"), device.get("password", ""),
-              device.get("version", "150116 1.0.0.5"), cip,
-              device.get("mac", ""), host)[4:])
-    t0 = time.time()
-    while time.time() - t0 < 6:
-        cmd, sub, pl = conn.read_frame(timeout=6)
-        if cmd == 0x01 and sub == 0x02:
-            log("login OK")
-            return conn
-        if cmd == 0x01 and sub == 0x04:
-            raise ConnectionError("login that bai (01/04) - sai tai khoan hoac mat khau")
-        if cmd == 0x01 and sub == 0x05:
-            raise ConnectionError("login bi tu choi (01/05) - thiet bi da du ket noi; "
-                                  "dong PhoneRec/client khac roi thu lai")
-    raise ConnectionError("no login reply (01/02)")
+    # IMPORTANT: on ANY failure path the socket MUST be closed, otherwise the
+    # device keeps counting the half-open connection and eventually reports
+    # "da du ket noi" (01/05) and refuses everyone — including PhoneRec.
+    try:
+        cip = device.get("client_ip") or local_ip(host)
+        # build_login() returns the full 322-byte frame; strip its 4-byte len+cmd+sub header
+        conn.send(0x01, 0x00, build_login(device.get("user", "admin"), device.get("password", ""),
+                  device.get("version", "150116 1.0.0.5"), cip,
+                  device.get("mac", ""), host)[4:])
+        t0 = time.time()
+        while time.time() - t0 < 6:
+            cmd, sub, pl = conn.read_frame(timeout=6)
+            if cmd == 0x01 and sub == 0x02:
+                log("login OK")
+                return conn                      # success: keep the socket open
+            if cmd == 0x01 and sub == 0x04:
+                raise ConnectionError("login that bai (01/04) - sai tai khoan hoac mat khau")
+            if cmd == 0x01 and sub == 0x05:
+                raise ConnectionError("login bi tu choi (01/05) - thiet bi da du ket noi; "
+                                      "dong PhoneRec/client khac roi thu lai")
+        raise ConnectionError("no login reply (01/02)")
+    except BaseException:
+        try: s.close()
+        except Exception: pass
+        raise
 
 
 def login_probe(device, log=lambda *a: None):

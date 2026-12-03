@@ -172,14 +172,22 @@ def cleanup_recordings():
 # ------------------------------------------------------------------ scheduler
 _sched_stop = threading.Event()
 
+HEALTH_RETRY_DOWN = 180      # giây: sau khi login lỗi, chờ bao lâu mới thử lại (tránh dồn dập làm đầy slot thiết bị)
+_probe_backoff = {}          # did -> thời điểm (epoch) sớm nhất được phép thử login lại
+
 def _health_check():
     """Cheap per-device liveness pass. Keeps the held session alive / re-establishes
-    it, and records green/red status. A device that can't connect is marked red and
-    retried on the next pass."""
+    it, and records green/red status.
+
+    Quan trọng: KHÔNG thử login lại mỗi vòng (20s) khi thiết bị đang lỗi/đủ kết
+    nối — mỗi lần login hỏng vẫn tốn 1 slot trên thiết bị, dồn lại sẽ làm nó đầy
+    và chặn cả PhoneRec. Khi lỗi thì lùi lại HEALTH_RETRY_DOWN giây mới thử tiếp."""
+    now = time.time()
     for d in db.list_devices():
         did = d["id"]
         if not d["enabled"]:
             _set_online(did, None, "Tạm dừng")        # paused: not checked
+            _probe_backoff.pop(did, None)
             continue
         if device_busy(did):
             _set_online(did, True, "Đang hoạt động")   # an op is running => reachable
@@ -191,13 +199,18 @@ def _health_check():
         try:
             if sess.is_open():
                 _set_online(did, True, "Online")        # keepalive is holding the session
+                _probe_backoff.pop(did, None)
+            elif now < _probe_backoff.get(did, 0):
+                pass                                    # still in backoff: keep last (red) status, don't probe
             else:
                 try:
                     sess.get()                          # (re)connect + login
                     _set_online(did, True, "Online")
+                    _probe_backoff.pop(did, None)
                 except Exception as e:
-                    sess.reset()
-                    _set_online(did, False, str(e))
+                    sess.reset()                        # đóng socket hỏng, không để rò kết nối
+                    _probe_backoff[did] = now + HEALTH_RETRY_DOWN
+                    _set_online(did, False, "%s (thử lại sau %ds)" % (e, HEALTH_RETRY_DOWN))
         finally:
             sess.lock.release()
 
