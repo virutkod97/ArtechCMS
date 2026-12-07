@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ArtechCMS</title>
-<link rel="stylesheet" href="/static/style.css?v=13">
+<link rel="stylesheet" href="/static/style.css?v=14">
 </head>
 <body>
 <header>
@@ -12,7 +12,6 @@
   <nav>
     <button class="tab active" data-tab="devices">Thiết bị</button>
     <button class="tab" data-tab="recordings">Ghi âm</button>
-    <button class="tab" data-tab="logs">Nhật ký hệ thống</button>
     <button class="tab admin-only" data-tab="system" style="display:none">Hệ thống</button>
   </nav>
   <div class="spacer"></div>
@@ -30,7 +29,7 @@
     </div>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Tên</th><th>Trạng thái</th><th>Chu kỳ</th><th>Đã tải</th><th>Lần chạy gần nhất</th><th></th></tr></thead>
+        <thead><tr><th>#</th><th>Tên</th><th>Auto Backup</th><th>Lần kiểm tra cuối</th><th></th></tr></thead>
         <tbody id="device-list"></tbody>
       </table>
     </div>
@@ -76,12 +75,6 @@
     </div>
   </section>
 
-  <!-- LOGS -->
-  <section id="tab-logs" class="tab-panel">
-    <div class="bar"><h2>Nhật ký hệ thống</h2><span class="sub">Tự cập nhật mỗi 2 giây</span><div class="spacer"></div><button id="btn-refresh-log">Làm mới</button></div>
-    <pre id="log-box"></pre>
-  </section>
-
   <!-- SYSTEM (admin) -->
   <section id="tab-system" class="tab-panel">
     <div class="bar"><h2>Cập nhật phần mềm</h2></div>
@@ -120,6 +113,9 @@
         <span id="pw-msg" class="sub"></span>
       </div>
     </div>
+
+    <div class="bar" style="margin-top:28px"><h2>Nhật ký hệ thống</h2><span class="sub">Tự cập nhật mỗi 2 giây</span><div class="spacer"></div><button id="btn-refresh-log">Làm mới</button></div>
+    <pre id="log-box"></pre>
   </section>
 </main>
 
@@ -223,7 +219,7 @@
   </div>
 </div>
 
-<script src="/static/datepicker.js?v=13"></script>
-<script src="/static/app.js?v=13"></script>
+<script src="/static/datepicker.js?v=14"></script>
+<script src="/static/app.js?v=14"></script>
 </body>
 </html>

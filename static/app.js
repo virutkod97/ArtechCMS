@@ -53,8 +53,7 @@ $$('.tab').forEach(t => t.onclick = () => {
   $$('.tab-panel').forEach(x=>x.classList.remove('active'));
   t.classList.add('active');
   $('#tab-'+t.dataset.tab).classList.add('active');
-  if(t.dataset.tab==='logs') loadLogs();
-  if(t.dataset.tab==='system'){ loadUsers(); loadSettings(); }
+  if(t.dataset.tab==='system'){ loadUsers(); loadSettings(); loadLogs(); }
   // recordings tab: do NOT auto-load — user must pick a filter and press Xem
 });
 function gotoTab(name){ const b=[...$$('.tab')].find(x=>x.dataset.tab===name); if(b) b.click(); }
@@ -64,21 +63,20 @@ async function loadDevices(){
   const devs = await api('/api/devices');
   const el = $('#device-list'); el.innerHTML='';
   const filt = $('#rec-filter'); filt.innerHTML='<option value="">Tất cả thiết bị</option>';
-  if(!devs.length) el.innerHTML = '<tr><td colspan="6" class="empty">Chưa có thiết bị. Bấm Thêm thiết bị để bắt đầu.</td></tr>';
-  devs.forEach(d=>{
+  if(!devs.length) el.innerHTML = '<tr><td colspan="5" class="empty">Chưa có thiết bị. Bấm Thêm thiết bị để bắt đầu.</td></tr>';
+  devs.forEach((d,i)=>{
     filt.innerHTML += `<option value="${d.id}">${esc(d.name)}</option>`;
-    const st = d.busy ? '<span class="st busy">Đang chạy</span>'
-             : d.enabled ? '<span class="st on">Tự động tải</span>' : '<span class="st off">Tạm dừng</span>';
+    const auto = d.enabled ? '<span class="chk-yes" title="Tự động sao lưu">✓</span>'
+                           : '<span class="chk-no" title="Không tự động">✕</span>';
     const odot = d.busy ? 'busy' : d.online===true ? 'up' : d.online===false ? 'down' : 'unknown';
     const otitle = d.busy ? 'Đang thao tác (tải/nghe) — phiên vẫn được giữ'
                  : d.online===true ? 'Online — đang giữ phiên'
                  : d.online===false ? ('Mất kết nối — sẽ kiểm tra lại chu kỳ sau'+(d.online_msg?': '+d.online_msg:''))
                  : 'Chưa kiểm tra';
     el.innerHTML += `<tr>
+      <td class="num">${i+1}</td>
       <td><span class="dot ${odot}" title="${esc(otitle)}"></span><b>${esc(d.name)}</b><div class="sub num">${esc(d.host)}:${d.port}</div></td>
-      <td>${st}</td>
-      <td class="num">${d.interval_min} phút</td>
-      <td class="num">${d.recordings} file</td>
+      <td>${auto}</td>
       <td><span class="num">${fmtTime(d.last_run)}</span><div class="sub">${esc(d.last_status||'Chưa chạy')}</div></td>
       <td><div class="actions">
         ${d.busy ? `<button class="link del" onclick="stopJob(${d.id})">Dừng</button>`
@@ -296,8 +294,8 @@ async function loadLogs(){
   }catch(e){}
 }
 $('#btn-refresh-log').onclick = loadLogs;
-// poll every 2s while the Nhật ký tab is visible
-setInterval(()=>{ if($('#tab-logs').classList.contains('active')) loadLogs(); }, 2000);
+// poll every 2s while the System tab (holds the log) is visible
+setInterval(()=>{ if($('#tab-system').classList.contains('active')) loadLogs(); }, 2000);
 $('#btn-update').onclick = async ()=>{
   if(!confirm('Cập nhật từ GitHub và khởi động lại?')) return;
   const r = await api('/api/update',{method:'POST'});
