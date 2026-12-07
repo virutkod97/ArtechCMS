@@ -190,3 +190,14 @@ input.date{width:122px;font-family:var(--mono);font-variant-numeric:tabular-nums
 @media (prefers-reduced-motion:reduce){
   *{animation:none!important;transition:none!important}
 }
+
+/* device table columns */
+#tab-devices table{table-layout:auto}
+#tab-devices th,#tab-devices td{text-align:center}
+#tab-devices .c-name{text-align:left;width:auto}
+#tab-devices .c-idx{width:56px}
+#tab-devices .c-auto{width:120px}
+#tab-devices .c-last{width:190px}
+#tab-devices .c-act{width:1%;white-space:nowrap}
+#tab-devices .c-act .actions{justify-content:center}
+.t-warn{color:var(--warn)}

@@ -74,11 +74,11 @@ async function loadDevices(){
                  : d.online===false ? ('Mất kết nối — sẽ kiểm tra lại chu kỳ sau'+(d.online_msg?': '+d.online_msg:''))
                  : 'Chưa kiểm tra';
     el.innerHTML += `<tr>
-      <td class="num">${i+1}</td>
-      <td><span class="dot ${odot}" title="${esc(otitle)}"></span><b>${esc(d.name)}</b><div class="sub num">${esc(d.host)}:${d.port}</div></td>
-      <td>${auto}</td>
-      <td><span class="num">${fmtTime(d.last_run)}</span><div class="sub">${esc(d.last_status||'Chưa chạy')}</div></td>
-      <td><div class="actions">
+      <td class="c-idx num">${i+1}</td>
+      <td class="c-name"><span class="dot ${odot}" title="${esc(otitle)}"></span><b>${esc(d.name)}</b><div class="sub num">${esc(d.host)}:${d.port}</div></td>
+      <td class="c-auto">${auto}</td>
+      <td class="c-last"><span class="num">${fmtTime(d.last_run)}</span><div class="sub">${esc(d.last_status||'Chưa chạy')}</div></td>
+      <td class="c-act"><div class="actions">
         ${d.busy ? `<button class="link del" onclick="stopJob(${d.id})">Dừng</button>`
                  : `<button class="link" onclick="downloadNow(${d.id})">Tải file</button>`}
         <button class="link" onclick="callLog(${d.id})">Nhật ký cuộc gọi</button>
@@ -97,6 +97,7 @@ function renderStats(devs){
   $('#st-total').textContent = total;
   $('#st-active').textContent = active;
   $('#st-offline').textContent = offline;
+  $('#st-dl').textContent = devs.filter(d=>d.busy).length;
 }
 const fmtShort = t => { if(!t) return '—'; const d=new Date(t*1000); return `${p2(d.getHours())}:${p2(d.getMinutes())} ${p2(d.getDate())}/${p2(d.getMonth()+1)}`; };
 async function loadConnEvents(){
@@ -206,7 +207,7 @@ async function loadRecordings(){
     tb.innerHTML += `<tr>
       <td class="num">${fmtCall(x.call_time)}</td><td>${dir}</td><td class="num">${esc(x.phone||'-')}</td><td>${esc(x.channel||'-')}</td>
       <td>${esc(x.device_name)}</td><td class="num">${fmtDur(x.duration)}</td><td class="num">${fmtBytes(x.bytes)}</td>
-      <td><div class="actions"><button class="link" onclick="recPlay(${i})">Nghe</button>
+      <td class="c-act"><div class="actions"><button class="link" onclick="recPlay(${i})">Nghe</button>
         <a class="link" href="/api/recordings/${x.id}/download">Tải về</a></div></td>
     </tr>`;
   });
@@ -360,7 +361,7 @@ async function loadUsers(){
     tb.innerHTML += `<tr>
       <td><b>${esc(u.username)}</b></td><td>${esc(u.full_name||'')}</td>
       <td>${role}</td><td class="sub">${scope}</td>
-      <td><div class="actions">
+      <td class="c-act"><div class="actions">
         <button class="link" onclick="editUser(${u.id})">Sửa</button>
         ${u.id===window._me.id ? '' : `<button class="link del" onclick="delUser(${u.id})">Xóa</button>`}
       </div></td></tr>`;

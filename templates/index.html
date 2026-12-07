@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="/static/style.css?v=16">
+<link rel="stylesheet" href="/static/style.css?v=17">
 </head>
 <body>
 <header>
@@ -41,7 +41,7 @@
     </div>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>#</th><th>Tên</th><th>Auto Backup</th><th>Lần kiểm tra cuối</th><th></th></tr></thead>
+        <thead><tr><th class="c-idx">#</th><th class="c-name">Tên thiết bị</th><th class="c-auto">Auto Backup</th><th class="c-last">Lần kiểm tra cuối</th><th class="c-act">Thao tác</th></tr></thead>
         <tbody id="device-list"></tbody>
       </table>
     </div>
@@ -136,6 +136,7 @@
     <div class="rail-title">Tổng quan</div>
     <div class="stat"><span>Tổng thiết bị</span><b id="st-total">—</b></div>
     <div class="stat"><span class="t-ok">Đang hoạt động</span><b id="st-active" class="t-ok">—</b></div>
+    <div class="stat"><span class="t-warn">Đang tải</span><b id="st-dl" class="t-warn">—</b></div>
     <div class="stat"><span class="t-danger">Offline</span><b id="st-offline" class="t-danger">—</b></div>
   </div>
   <div class="rail-card">
