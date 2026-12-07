@@ -128,10 +128,83 @@ def _stop_flag(did):
 # Per-device reachability, refreshed by the scheduler health-check every ~20s and
 # by every real operation.  up=True (green) / False (red) / None (unknown, e.g. paused).
 _online = {}
+_conn_events = []            # lịch sử mất/khôi phục kết nối (mới nhất ở cuối), giới hạn MAX_CONN_EVENTS
+_conn_guard = threading.Lock()
+MAX_CONN_EVENTS = 200
+
+def _device_name(did):
+    d = db.get_device(did)
+    return d["name"] if d else ("#%d" % did)
+
 def _set_online(did, up, msg=""):
+    """Lưu trạng thái và PHÁT HIỆN chuyển trạng thái để ghi sự kiện + tự tải bù.
+    - True/None -> False: ghi sự kiện 'mất kết nối' (down_ts=now).
+    - False -> True: đóng sự kiện (up_ts=now) và tự tải bù từ down_ts đến hiện tại."""
+    prev = _online.get(did, {}).get("up", None)
     _online[did] = {"up": up, "ts": int(time.time()), "msg": msg}
+    if up == prev:
+        return
+    now = int(time.time())
+    if up is False and prev is not False:
+        # vừa rớt kết nối
+        with _conn_guard:
+            _conn_events.append({"did": did, "name": _device_name(did),
+                                 "down_ts": now, "up_ts": None})
+            del _conn_events[:-MAX_CONN_EVENTS]
+        log("[online] thiet bi #%d MAT KET NOI" % did)
+    elif up is True and prev is False:
+        # vừa khôi phục -> đóng sự kiện mở gần nhất, lấy down_ts để tải bù
+        down_ts = None
+        with _conn_guard:
+            for evt in reversed(_conn_events):
+                if evt["did"] == did and evt["up_ts"] is None:
+                    evt["up_ts"] = now; down_ts = evt["down_ts"]; break
+        log("[online] thiet bi #%d KHOI PHUC KET NOI" % did)
+        if down_ts:
+            _backfill_since(did, down_ts)
+
 def _get_online(did):
     return _online.get(did, {"up": None, "ts": 0, "msg": ""})
+
+def _start_download(did, dates):
+    """Khởi chạy một job tải nền cho thiết bị. Trả False nếu thiết bị đang bận."""
+    d = db.get_device(did)
+    if not d:
+        return False
+    lk = _dev_lock(did)
+    if not lk.acquire(blocking=False):
+        return False
+    ev = _stop_flag(did); ev.clear()
+    def job():
+        try:
+            sess = sessions.get(did)
+            with sess.lock:
+                downloader.run_device(db, d, REC_ROOT, log=log, dates=dates,
+                                      should_stop=ev.is_set, sess=sess)
+            _set_online(did, sess.is_open(),
+                        "Online" if sess.is_open() else "Không đăng nhập được")
+        except Exception as e:
+            log("loi job tai #%d: %s" % (did, e))
+        finally:
+            lk.release()
+    threading.Thread(target=job, daemon=True).start()
+    return True
+
+def _backfill_since(did, down_ts):
+    """Tự động tải bù từ ngày mất kết nối đến hôm nay sau khi thiết bị khôi phục."""
+    import datetime
+    a = datetime.date.fromtimestamp(down_ts)
+    b = datetime.date.today()
+    dates = [a + datetime.timedelta(days=i) for i in range((b - a).days + 1)]
+    if _start_download(did, dates):
+        log("[auto] thiet bi #%d: tai bu %s..%s sau khi khoi phuc"
+            % (did, a.strftime("%d/%m/%Y"), b.strftime("%d/%m/%Y")))
+    else:
+        log("[auto] thiet bi #%d: dang ban, se tai bu o chu ky sau" % did)
+
+def _conn_events_list():
+    with _conn_guard:
+        return list(reversed(_conn_events))   # mới nhất trước
 
 
 # ------------------------------------------------------------------ persistent login sessions
@@ -476,24 +549,9 @@ def api_download_now(did):
             dates = [a + datetime.timedelta(days=i) for i in range((b - a).days + 1)]
         except Exception:
             return jsonify({"error": "from/to phai dang YYYY-MM-DD"}), 400
-    lk = _dev_lock(did)
-    if not lk.acquire(blocking=False):
+    if not _start_download(did, dates):
         return jsonify({"ok": False, "busy": True,
                         "msg": "Thiết bị đang bận (có lệnh khác đang chạy). Thử lại sau."}), 409
-    ev = _stop_flag(did); ev.clear()
-    def job():
-        try:
-            sess = sessions.get(did)
-            with sess.lock:
-                downloader.run_device(db, d, REC_ROOT, log=log, dates=dates,
-                                      should_stop=ev.is_set, sess=sess)
-            _set_online(did, sess.is_open(),
-                        "Online" if sess.is_open() else "Không đăng nhập được")
-        except Exception as e:
-            log("loi job tai #%d: %s" % (did, e))
-        finally:
-            lk.release()
-    threading.Thread(target=job, daemon=True).start()
     rng = ("%s đến %s" % (dates[0].strftime("%d/%m/%Y"), dates[-1].strftime("%d/%m/%Y"))) if dates else ("mặc định (%d ngày)" % int(d.get("lookback_days", 1) or 1))
     return jsonify({"ok": True, "msg": "Đã bắt đầu tải: %s" % rng})
 
@@ -712,6 +770,13 @@ def api_rec_download(rid):
 @app.route("/api/logs")
 def api_logs():
     return jsonify(_log_lines[-200:])
+
+@app.route("/api/conn-events")
+def api_conn_events():
+    """Lịch sử mất/khôi phục kết nối, đã lọc theo quyền thiết bị của người dùng."""
+    u = current_user()
+    out = [e for e in _conn_events_list() if db.user_can_access(u, e["did"])]
+    return jsonify(out[:60])
 
 ZIP_URL = GITHUB_REPO + "/archive/refs/heads/main.zip"
 

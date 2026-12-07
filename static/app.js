@@ -88,6 +88,28 @@ async function loadDevices(){
     </tr>`;
   });
   window._devices = devs;
+  renderStats(devs);
+}
+function renderStats(devs){
+  const total = devs.length;
+  const active = devs.filter(d=>d.busy || d.online===true).length;
+  const offline = devs.filter(d=>d.online===false).length;
+  $('#st-total').textContent = total;
+  $('#st-active').textContent = active;
+  $('#st-offline').textContent = offline;
+}
+const fmtShort = t => { if(!t) return '—'; const d=new Date(t*1000); return `${p2(d.getHours())}:${p2(d.getMinutes())} ${p2(d.getDate())}/${p2(d.getMonth()+1)}`; };
+async function loadConnEvents(){
+  let evs; try{ evs = await api('/api/conn-events'); }catch(e){ return; }
+  const box = $('#conn-events'); if(!box) return;
+  if(!Array.isArray(evs) || !evs.length){ box.innerHTML='<div class="empty-sm">Chưa có sự kiện.</div>'; return; }
+  box.innerHTML = evs.map(e=>{
+    const up = e.up_ts ? `Khôi phục: <b>${fmtShort(e.up_ts)}</b>` : '<span class="t-danger">đang mất kết nối</span>';
+    return `<div class="evt ${e.up_ts?'up':'down'}">
+      <div class="en">${esc(e.name)}</div>
+      <div class="ed">Mất: ${fmtShort(e.down_ts)}<br>${up}</div>
+    </div>`;
+  }).join('');
 }
 async function stopJob(id){
   if(!confirm('Dừng lệnh đang chạy của thiết bị này?')) return;
@@ -399,7 +421,10 @@ $('#btn-change-pw').onclick = async ()=>{
 (async ()=>{
   if(!await loadMe()) return;
   loadDevices();
+  loadConnEvents();
   setInterval(()=>{ if($('#tab-devices').classList.contains('active')) loadDevices(); }, 15000);
   // while a job is running, refresh every 3s so progress ("Đang tải 12/340") stays current
   setInterval(()=>{ if($('#tab-devices').classList.contains('active') && (window._devices||[]).some(d=>d.busy)) loadDevices(); }, 3000);
+  // the right rail is always visible: refresh overview + connection events every 5s
+  setInterval(()=>{ loadDevices(); loadConnEvents(); }, 5000);
 })();

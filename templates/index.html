@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ArtechCMS</title>
-<link rel="stylesheet" href="/static/style.css?v=14">
+<link rel="stylesheet" href="/static/style.css?v=15">
 </head>
 <body>
 <header>
@@ -19,6 +19,7 @@
   <a class="link" href="/logout">Đăng xuất</a>
 </header>
 
+<div class="layout">
 <main>
   <!-- DEVICES -->
   <section id="tab-devices" class="tab-panel active">
@@ -118,6 +119,20 @@
     <pre id="log-box"></pre>
   </section>
 </main>
+
+<aside class="rail">
+  <div class="rail-card">
+    <div class="rail-title">Tổng quan</div>
+    <div class="stat"><span>Tổng thiết bị</span><b id="st-total">—</b></div>
+    <div class="stat"><span class="t-ok">Đang hoạt động</span><b id="st-active" class="t-ok">—</b></div>
+    <div class="stat"><span class="t-danger">Offline</span><b id="st-offline" class="t-danger">—</b></div>
+  </div>
+  <div class="rail-card">
+    <div class="rail-title">Sự kiện kết nối</div>
+    <div id="conn-events" class="events"><div class="empty-sm">Chưa có sự kiện.</div></div>
+  </div>
+</aside>
+</div>
 
 <!-- device modal -->
 <div id="modal" class="modal hidden">
@@ -219,7 +234,7 @@
   </div>
 </div>
 
-<script src="/static/datepicker.js?v=14"></script>
-<script src="/static/app.js?v=14"></script>
+<script src="/static/datepicker.js?v=15"></script>
+<script src="/static/app.js?v=15"></script>
 </body>
 </html>
