@@ -4,22 +4,37 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Đăng nhập — ArtechCMS</title>
-<link rel="stylesheet" href="/static/style.css?v=15">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/static/style.css?v=16">
 <style>
-  body{display:flex;align-items:center;justify-content:center;min-height:100vh}
-  .login{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:28px 26px;width:340px;max-width:92vw;box-shadow:0 10px 30px rgba(0,0,0,.08)}
-  .login h1{font-size:18px;margin:0 0 4px}
-  .login p{margin:0 0 18px;color:var(--muted);font-size:13px}
-  .login label{display:block;font-size:12.5px;color:var(--muted);margin-bottom:12px}
-  .login input{width:100%;margin-top:4px;padding:8px 10px}
-  .login button{width:100%;margin-top:6px;padding:9px}
-  .err{color:var(--danger);font-size:13px;margin-bottom:12px}
+  body{display:flex;align-items:center;justify-content:center;min-height:100vh;padding:24px}
+  .login{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:30px 28px;width:360px;max-width:92vw;
+    box-shadow:0 24px 70px rgba(0,0,0,.5)}
+  .login .mark{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px;margin-bottom:22px}
+  .login h1{font-size:16px;font-weight:600;margin:0 0 4px}
+  .login p{margin:0 0 20px;color:var(--muted);font-size:13px}
+  .login label{display:block;font-size:12.5px;color:var(--muted);margin-bottom:14px}
+  .login input{width:100%;margin-top:6px;padding:9px 11px}
+  .login button{width:100%;margin-top:8px;padding:10px}
+  .err{color:var(--danger);font-size:13px;margin-bottom:14px;padding:9px 11px;border:1px solid rgba(240,103,95,.4);
+    border-radius:8px;background:rgba(240,103,95,.08)}
 </style>
 </head>
 <body>
   <form class="login" method="post" action="/login{{ '?next=' + request.args.get('next') if request.args.get('next') else '' }}">
-    <h1>ArtechCMS</h1>
-    <p>Đăng nhập để tiếp tục</p>
+    <div class="mark">
+      <svg width="22" height="22" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+        <rect x="1"  y="12" width="3.4" height="7"  rx="1.2" fill="#2FB6C4"/>
+        <rect x="6"  y="8"  width="3.4" height="11" rx="1.2" fill="#2FB6C4"/>
+        <rect x="11" y="4"  width="3.4" height="15" rx="1.2" fill="#45CB86"/>
+        <rect x="16" y="9"  width="3.4" height="10" rx="1.2" fill="#2FB6C4" opacity=".55"/>
+      </svg>
+      ArtechCMS
+    </div>
+    <h1>Đăng nhập</h1>
+    <p>Giám sát và sao lưu ghi âm từ các máy ghi âm Artech.</p>
     {% if error %}<div class="err">{{ error }}</div>{% endif %}
     <label>Tài khoản <input name="username" autofocus autocomplete="username"></label>
     <label>Mật khẩu <input name="password" type="password" autocomplete="current-password"></label>
