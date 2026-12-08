@@ -145,6 +145,11 @@ def _set_online(did, up, msg=""):
     if up == prev:
         return
     now = int(time.time())
+    if up is None and prev is False:
+        # thiết bị bị tạm dừng/không còn theo dõi khi đang mất kết nối: bỏ cảnh báo của nó
+        with _conn_guard:
+            _conn_events[:] = [e for e in _conn_events if not (e["did"] == did and e["up_ts"] is None)]
+        return
     if up is False and prev is not False:
         # vừa rớt kết nối
         with _conn_guard:
@@ -155,13 +160,16 @@ def _set_online(did, up, msg=""):
     elif up is True and prev is False:
         # vừa khôi phục -> đóng sự kiện mở gần nhất, lấy down_ts để tải bù
         down_ts = None
+        closed = None
         with _conn_guard:
             for evt in reversed(_conn_events):
                 if evt["did"] == did and evt["up_ts"] is None:
-                    evt["up_ts"] = now; down_ts = evt["down_ts"]; break
+                    evt["up_ts"] = now; down_ts = evt["down_ts"]; closed = evt; break
         log("[online] thiet bi #%d KHOI PHUC KET NOI" % did)
         if down_ts:
-            _backfill_since(did, down_ts)
+            started = _backfill_since(did, down_ts)
+            if closed is not None:
+                closed["backfill"] = bool(started)
 
 def _get_online(did):
     return _online.get(did, {"up": None, "ts": 0, "msg": ""})
@@ -199,12 +207,20 @@ def _backfill_since(did, down_ts):
     if _start_download(did, dates):
         log("[auto] thiet bi #%d: tai bu %s..%s sau khi khoi phuc"
             % (did, a.strftime("%d/%m/%Y"), b.strftime("%d/%m/%Y")))
-    else:
-        log("[auto] thiet bi #%d: dang ban, se tai bu o chu ky sau" % did)
+        return True
+    log("[auto] thiet bi #%d: dang ban, se tai bu o chu ky sau" % did)
+    return False
+
+RECOVERED_KEEP_SECS = 600   # thông báo "đã khôi phục" chỉ hiện 10 phút rồi tự biến mất
 
 def _conn_events_list():
+    """Sự kiện đang hiển thị, mới nhất trước:
+    - thiết bị còn mất kết nối (up_ts None): luôn giữ;
+    - đã khôi phục: chỉ giữ trong RECOVERED_KEEP_SECS kể từ lúc có lại, rồi xóa hẳn."""
+    cutoff = time.time() - RECOVERED_KEEP_SECS
     with _conn_guard:
-        return list(reversed(_conn_events))   # mới nhất trước
+        _conn_events[:] = [e for e in _conn_events if e["up_ts"] is None or e["up_ts"] >= cutoff]
+        return list(reversed(_conn_events))
 
 
 # ------------------------------------------------------------------ persistent login sessions
@@ -527,6 +543,9 @@ def api_update_device(did):
 def api_delete_device(did):
     require_manage(); require_device(did)
     sessions.drop(did)   # close + forget the held login before removing the device
+    with _conn_guard:
+        _conn_events[:] = [e for e in _conn_events if e["did"] != did]
+    _online.pop(did, None)
     db.delete_device(did)
     return jsonify({"ok": True})
 

@@ -41,7 +41,10 @@ async function loadMe(){
   const r = await fetch('/api/me');
   if(r.status === 401){ location.href = '/login'; return false; }
   window._me = await r.json();
-  $('#me').textContent = (window._me.full_name || window._me.username) + (window._me.is_admin ? ' · Quản trị' : '');
+  const nm = window._me.full_name || window._me.username || '';
+  $('#me-name').textContent = nm;
+  $('#me').textContent = window._me.is_admin ? 'Quản trị viên' : (window._me.can_manage ? 'Quản lý thiết bị' : 'Chỉ xem');
+  $('#me-initial').textContent = (nm.trim()[0] || 'U').toUpperCase();
   $$('.admin-only').forEach(e => e.style.display = isAdmin() ? '' : 'none');
   $('#btn-add-device').style.display = canManage() ? '' : 'none';
   return true;
@@ -54,61 +57,91 @@ $$('.tab').forEach(t => t.onclick = () => {
   t.classList.add('active');
   $('#tab-'+t.dataset.tab).classList.add('active');
   if(t.dataset.tab==='system'){ loadUsers(); loadSettings(); loadLogs(); }
+  if(t.dataset.tab==='devices'){ loadDevices(); loadConnEvents(); }
   // recordings tab: do NOT auto-load — user must pick a filter and press Xem
 });
 function gotoTab(name){ const b=[...$$('.tab')].find(x=>x.dataset.tab===name); if(b) b.click(); }
 
 // ---------------- devices
-async function loadDevices(){
-  const devs = await api('/api/devices');
-  const el = $('#device-list'); el.innerHTML='';
-  const filt = $('#rec-filter'); filt.innerHTML='<option value="">Tất cả thiết bị</option>';
-  if(!devs.length) el.innerHTML = '<tr><td colspan="5" class="empty">Chưa có thiết bị. Bấm Thêm thiết bị để bắt đầu.</td></tr>';
-  devs.forEach((d,i)=>{
-    filt.innerHTML += `<option value="${d.id}">${esc(d.name)}</option>`;
-    const auto = d.enabled ? '<span class="chk-yes" title="Tự động sao lưu">✓</span>'
-                           : '<span class="chk-no" title="Không tự động">✕</span>';
-    const odot = d.busy ? 'busy' : d.online===true ? 'up' : d.online===false ? 'down' : 'unknown';
-    const otitle = d.busy ? 'Đang thao tác (tải/nghe) — phiên vẫn được giữ'
-                 : d.online===true ? 'Online — đang giữ phiên'
-                 : d.online===false ? ('Mất kết nối — sẽ kiểm tra lại chu kỳ sau'+(d.online_msg?': '+d.online_msg:''))
-                 : 'Chưa kiểm tra';
-    el.innerHTML += `<tr>
-      <td class="c-idx num">${i+1}</td>
-      <td class="c-name"><span class="dot ${odot}" title="${esc(otitle)}"></span><b>${esc(d.name)}</b><div class="sub num">${esc(d.host)}:${d.port}</div></td>
-      <td class="c-auto">${auto}</td>
-      <td class="c-last"><span class="num">${fmtTime(d.last_run)}</span><div class="sub">${esc(d.last_status||'Chưa chạy')}</div></td>
-      <td class="c-act"><div class="actions">
-        ${d.busy ? `<button class="link del" onclick="stopJob(${d.id})">Dừng</button>`
-                 : `<button class="link" onclick="downloadNow(${d.id})">Tải file</button>`}
-        <button class="link" onclick="callLog(${d.id})">Nhật ký cuộc gọi</button>
-        ${canManage() ? `<button class="link" onclick="editDevice(${d.id})">Sửa</button>
-        <button class="link del" onclick="delDevice(${d.id})">Xóa</button>` : ''}
+const ICON = {
+  dl:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>',
+  stop:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
+  phone:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg>',
+  edit:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
+  del:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>',
+  play:'<svg viewBox="0 0 24 24" aria-hidden="true" style="fill:currentColor;stroke:none"><path d="M7 4v16l13-8z"/></svg>',
+  alert:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v5M12 16.5v.5"/><circle cx="12" cy="12" r="9"/></svg>',
+  back:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></svg>',
+  ok:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>',
+};
+function devStatus(d){
+  if(d.busy) return ['busy','Đang tải', 'Đang thao tác — phiên vẫn được giữ'];
+  if(d.online===true) return ['on','Online','Đang giữ phiên 6066'];
+  if(d.online===false) return ['off','Offline', 'Mất kết nối — tự thử lại chu kỳ sau' + (d.online_msg ? ': '+d.online_msg : '')];
+  return d.enabled ? ['idle','Chưa kiểm tra','Đang chờ lần kiểm tra đầu tiên'] : ['idle','Tạm dừng','Auto Backup đang tắt'];
+}
+function renderDevices(){
+  const devs = window._devices || [];
+  const q = ($('#dev-search').value||'').trim().toLowerCase();
+  const list = q ? devs.filter(d => (d.name||'').toLowerCase().includes(q) || (d.host||'').includes(q)) : devs;
+  const el = $('#device-list');
+  if(!devs.length){ el.innerHTML = '<tr><td colspan="6" class="empty">Chưa có thiết bị. Bấm Thêm thiết bị để bắt đầu.</td></tr>'; return; }
+  if(!list.length){ el.innerHTML = '<tr><td colspan="6" class="empty">Không có thiết bị nào khớp “'+esc(q)+'”.</td></tr>'; return; }
+  el.innerHTML = list.map(d=>{
+    const [cls,label,tip] = devStatus(d);
+    const n = devs.indexOf(d)+1;
+    return `<tr>
+      <td class="c-idx">${n}</td>
+      <td class="c-name"><div class="dname">${esc(d.name)}</div><div class="dip">${esc(d.host)}:${d.port}</div></td>
+      <td class="c-st"><span class="badge ${cls}" title="${esc(tip)}">${label}</span></td>
+      <td class="c-auto">${d.enabled ? '<span class="auto-yes" title="Đang bật Auto Backup">✓</span><span class="sr">Bật</span>'
+                                     : '<span class="auto-no" title="Auto Backup tắt">✕</span><span class="sr">Tắt</span>'}</td>
+      <td class="c-last"><div class="num" style="font-size:12.5px">${fmtTime(d.last_run)}</div><div class="dsub" title="${esc(d.last_status||'')}">${esc(d.last_status||'Chưa chạy')}</div></td>
+      <td class="c-act"><div class="acts">
+        ${d.busy ? `<button class="icon-btn del" onclick="stopJob(${d.id})" aria-label="Dừng tải" title="Dừng tải">${ICON.stop}</button>`
+                 : `<button class="icon-btn go" onclick="downloadNow(${d.id})" aria-label="Tải file" title="Tải file">${ICON.dl}</button>`}
+        <button class="icon-btn" onclick="callLog(${d.id})" aria-label="Nhật ký cuộc gọi" title="Nhật ký cuộc gọi">${ICON.phone}</button>
+        ${canManage() ? `<button class="icon-btn" onclick="editDevice(${d.id})" aria-label="Sửa" title="Sửa">${ICON.edit}</button>
+        <button class="icon-btn del" onclick="delDevice(${d.id})" aria-label="Xóa" title="Xóa">${ICON.del}</button>` : ''}
       </div></td>
     </tr>`;
-  });
+  }).join('');
+}
+async function loadDevices(){
+  let devs; try{ devs = await api('/api/devices'); }catch(e){ return; }
+  if(!Array.isArray(devs)) return;
   window._devices = devs;
+  const filt = $('#rec-filter'), cur = filt.value;
+  filt.innerHTML = '<option value="">Tất cả thiết bị</option>' + devs.map(d=>`<option value="${d.id}">${esc(d.name)}</option>`).join('');
+  filt.value = cur;
+  renderDevices();
   renderStats(devs);
 }
+$('#dev-search').addEventListener('input', renderDevices);
 function renderStats(devs){
-  const total = devs.length;
-  const active = devs.filter(d=>d.busy || d.online===true).length;
-  const offline = devs.filter(d=>d.online===false).length;
-  $('#st-total').textContent = total;
-  $('#st-active').textContent = active;
-  $('#st-offline').textContent = offline;
-  $('#st-dl').textContent = devs.filter(d=>d.busy).length;
+  const busy = devs.filter(d=>d.busy), off = devs.filter(d=>d.online===false);
+  $('#st-total').textContent = devs.length;
+  $('#st-total-h').textContent = devs.filter(d=>d.enabled).length + ' bật Auto Backup';
+  $('#st-active').textContent = devs.filter(d=>d.busy || d.online===true).length;
+  $('#st-dl').textContent = busy.length;
+  $('#st-dl-h').textContent = busy.length ? busy.map(d=>d.name).join(', ') : 'Không có lệnh tải';
+  $('#st-offline').textContent = off.length;
+  $('#st-offline-h').textContent = off.length ? 'Tự thử lại sau 3 phút' : 'Tất cả đều kết nối';
 }
-const fmtShort = t => { if(!t) return '—'; const d=new Date(t*1000); return `${p2(d.getHours())}:${p2(d.getMinutes())} ${p2(d.getDate())}/${p2(d.getMonth()+1)}`; };
+const fmtShort = t => { if(!t) return '—'; const d=new Date(t*1000); return `${p2(d.getDate())}/${p2(d.getMonth()+1)} ${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+const fmtHM = t => { const d=new Date(t*1000); return `${p2(d.getHours())}:${p2(d.getMinutes())}`; };
 async function loadConnEvents(){
   let evs; try{ evs = await api('/api/conn-events'); }catch(e){ return; }
-  const box = $('#conn-events'); if(!box) return;
-  if(!Array.isArray(evs) || !evs.length){ box.innerHTML='<div class="empty-sm">Chưa có sự kiện.</div>'; return; }
+  const box = $('#conn-events'); if(!box || !Array.isArray(evs)) return;
+  if(!evs.length){ box.innerHTML = `<div class="evt-empty">${ICON.ok}Tất cả thiết bị đang kết nối.</div>`; return; }
   box.innerHTML = evs.map(e=>{
-    const up = e.up_ts ? `Khôi phục: <b>${fmtShort(e.up_ts)}</b>` : '<span class="t-danger">đang mất kết nối</span>';
-    return `<div class="evt ${e.up_ts?'up':'down'}">
-      <div class="en">${esc(e.name)}</div>
-      <div class="ed">Mất: ${fmtShort(e.down_ts)}<br>${up}</div>
+    const up = !!e.up_ts;
+    const st = up ? ('Khôi phục ' + fmtHM(e.up_ts) + (e.backfill ? ' · đã tải bù' : '')) : 'Đang mất kết nối';
+    return `<div class="evt ${up?'up':'down'}">
+      <div class="evt-ic">${up ? ICON.back : ICON.alert}</div>
+      <div><div class="evt-n">${esc(e.name)}</div>
+        <div class="evt-d">Mất ${fmtShort(e.down_ts)}</div>
+        <div class="evt-s">${st}</div></div>
     </div>`;
   }).join('');
 }
@@ -147,12 +180,24 @@ function openModal(d){
   FIELDS.forEach(k=>{ const e=$('#f-'+k); if(e) e.value = d[k]!==undefined && d[k]!==null ? d[k] : (e.defaultValue||''); });
   $('#f-password').value=''; $('#f-password').placeholder = d.id?'để trống = giữ nguyên':'nhập mật khẩu';
   $('#f-enabled').checked = d.enabled===undefined?true:!!d.enabled;
-  $('#test-result').textContent='';
+  setTest(null);
+  $('#f-password').type='password'; $('#btn-eye').classList.remove('on');
   $('#modal').classList.remove('hidden');
+  setTimeout(()=>$('#f-name').focus(), 30);
 }
 function editDevice(id){ openModal((window._devices||[]).find(x=>x.id===id)); }
 $('#btn-add-device').onclick = ()=>openModal({});
-$('#btn-cancel').onclick = ()=>$('#modal').classList.add('hidden');
+$('#btn-cancel').onclick = $('#btn-x').onclick = ()=>$('#modal').classList.add('hidden');
+$('#btn-eye').onclick = ()=>{ const p=$('#f-password'), on = p.type==='password';
+  p.type = on ? 'text' : 'password'; $('#btn-eye').classList.toggle('on', on);
+  $('#btn-eye').setAttribute('aria-label', on ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'); };
+function setTest(state, msg){
+  const b=$('#test-result');
+  if(!state){ b.hidden=true; b.className='test-box'; b.textContent=''; return; }
+  b.hidden=false; b.className='test-box' + (state==='ok'?' ok':state==='err'?' err':'');
+  b.innerHTML = (state==='ok'?ICON.ok:state==='err'?ICON.alert:'') + '<span></span>';
+  b.querySelector('span').textContent = msg;
+}
 function formData(){
   const d={}; ['name','host','port','user','interval_min','lookback_days'].forEach(k=>d[k]=$('#f-'+k).value);
   const pw=$('#f-password').value; if(pw) d.password=pw;          // blank = keep current
@@ -167,15 +212,14 @@ $('#btn-save').onclick = async ()=>{
 };
 $('#btn-test').onclick = async ()=>{
   const d=formData();                       // test the values in the form, even before saving
-  if(!d.host){ $('#test-result').textContent='Nhập IP thiết bị trước.'; $('#f-host').focus(); return; }
+  if(!d.host){ setTest('err','Nhập IP thiết bị trước.'); $('#f-host').focus(); return; }
   const id=$('#f-id').value; if(id) d.id=+id;   // editing: blank password = dùng mật khẩu đã lưu
   const btn=$('#btn-test'); btn.disabled=true;
-  $('#test-result').textContent='Đang kiểm tra...';
+  setTest('wait','Đang kiểm tra kết nối...');
   try{
     const r = await api('/api/devices/test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});
-    $('#test-result').textContent = (r.ok?'✓ Kết nối được. ':'✗ Không kết nối được: ')+(r.msg||'');
-    $('#test-result').style.color = r.ok ? 'var(--ok)' : 'var(--danger)';
-  } finally { btn.disabled=false; }
+    setTest(r.ok?'ok':'err', (r.ok?'Kết nối được. ':'Không kết nối được: ')+(r.msg||''));
+  } catch(e){ setTest('err','Lỗi: '+e); } finally { btn.disabled=false; }
 };
 
 // ---------------- recordings (call log) — nothing loads until user presses "Xem"
@@ -201,16 +245,16 @@ async function loadRecordings(){
   }
   $('#rec-empty').style.display='none';
   window._recItems = r.items;
-  r.items.forEach((x,i)=>{
-    const dir = x.direction==='Gọi đi' ? '<span class="dir out">Gọi đi</span>'
-              : x.direction==='Gọi đến' ? '<span class="dir in">Gọi đến</span>' : (x.direction||'');
-    tb.innerHTML += `<tr>
-      <td class="num">${fmtCall(x.call_time)}</td><td>${dir}</td><td class="num">${esc(x.phone||'-')}</td><td>${esc(x.channel||'-')}</td>
-      <td>${esc(x.device_name)}</td><td class="num">${fmtDur(x.duration)}</td><td class="num">${fmtBytes(x.bytes)}</td>
-      <td class="c-act"><div class="actions"><button class="link" onclick="recPlay(${i})">Nghe</button>
-        <a class="link" href="/api/recordings/${x.id}/download">Tải về</a></div></td>
+  tb.innerHTML = r.items.map((x,i)=>{
+    const dir = x.direction==='Gọi đi' ? '<span class="dir-out">Gọi đi</span>'
+              : x.direction==='Gọi đến' ? '<span class="dir-in">Gọi đến</span>' : esc(x.direction||'');
+    return `<tr data-rid="${x.id}" class="${x.id===curRid?'playing':''}">
+      <td class="c-left num">${fmtCall(x.call_time)}</td><td>${dir}</td><td class="num">${esc(x.phone||'-')}</td><td>${esc(x.channel||'-')}</td>
+      <td>${esc(x.device_name)}</td><td class="num">${fmtDur(x.duration)}</td><td class="num sub">${fmtBytes(x.bytes)}</td>
+      <td><div class="acts"><button class="icon-btn go" onclick="recPlay(${i})" aria-label="Nghe" title="Nghe">${ICON.play}</button>
+        <a class="icon-btn" href="/api/recordings/${x.id}/download" aria-label="Tải xuống" title="Tải xuống">${ICON.dl}</a></div></td>
     </tr>`;
-  });
+  }).join('');
   $('#rec-table').style.display='';
   $('#pager').style.display = r.pages>1 ? 'flex' : 'none';
   $('#pg-info').textContent = `Trang ${r.page}/${r.pages}`;
@@ -219,14 +263,62 @@ async function loadRecordings(){
 }
 function recPlay(i){
   const x=(window._recItems||[])[i]; if(!x) return;
-  play(x.id, (x.phone||'')+' · '+fmtCall(x.call_time));
+  const dir = x.direction ? x.direction+' ' : '';
+  play(x.id, `${dir}${x.phone||''} · ${x.device_name||''}${x.channel ? ' · '+x.channel : ''}`);
 }
-function play(id,title){
-  $('#player-wrap').style.display='block';
+// ---- player with waveform (peaks decoded in the browser from the served WAV)
+let curRid = null, waveBars = [];
+const BARS = 120;
+const pl = $('#player');
+function drawWave(peaks){
+  const w = $('#pl-wave');
+  w.innerHTML = peaks.map(p=>`<i style="height:${Math.max(3, Math.round(p*34))}px"></i>`).join('');
+  waveBars = [...w.children];
+}
+function flatWave(){ drawWave(Array.from({length:BARS},(_,i)=>0.18+0.12*Math.abs(Math.sin(i*0.5)))); }
+async function play(id,title){
+  curRid = id;
+  $$('#rec-table tbody tr').forEach(tr=>tr.classList.toggle('playing', +tr.dataset.rid===id));
+  $('#player-wrap').style.display='flex';
   $('#player-title').textContent = title||'';
-  const p=$('#player'); p.src='/api/recordings/'+id+'/play'; p.play();
+  $('#pl-time').textContent = '00:00 / 00:00';
+  flatWave();
+  try{
+    const buf = await (await fetch('/api/recordings/'+id+'/play')).arrayBuffer();
+    if(curRid!==id) return;
+    pl.src = URL.createObjectURL(new Blob([buf],{type:'audio/wav'}));
+    pl.play().catch(()=>{});
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if(AC){
+      const ac = new AC(); const ab = await ac.decodeAudioData(buf.slice(0)); ac.close && ac.close();
+      const ch = ab.getChannelData(0), step = Math.max(1, Math.floor(ch.length/BARS)); let peaks=[], mx=0;
+      for(let b=0;b<BARS;b++){ let m=0; for(let k=b*step;k<Math.min(ch.length,(b+1)*step);k+=8){ const v=Math.abs(ch[k]); if(v>m) m=v; } peaks.push(m); if(m>mx) mx=m; }
+      if(curRid===id && mx>0) drawWave(peaks.map(v=>v/mx));
+    }
+  }catch(e){ /* keep flat waveform; audio element may still play */ }
   $('#player-wrap').scrollIntoView({behavior:'smooth',block:'nearest'});
 }
+pl.addEventListener('timeupdate', ()=>{
+  const d = pl.duration || 0, t = pl.currentTime || 0, f = d ? t/d : 0;
+  $('#pl-time').textContent = `${fmtDur(t)} / ${fmtDur(d)}`;
+  const cut = Math.floor(f*waveBars.length);
+  waveBars.forEach((b,i)=>b.classList.toggle('past', i<cut));
+  $('#pl-wave').setAttribute('aria-valuenow', Math.round(f*100));
+});
+pl.addEventListener('play', ()=>$('#player-wrap').classList.add('is-playing'));
+pl.addEventListener('pause', ()=>$('#player-wrap').classList.remove('is-playing'));
+pl.addEventListener('ended', ()=>$('#player-wrap').classList.remove('is-playing'));
+$('#pl-toggle').onclick = ()=>{ if(!pl.src) return; pl.paused ? pl.play() : pl.pause(); };
+$('#pl-wave').addEventListener('click', e=>{
+  if(!pl.duration) return; const r=e.currentTarget.getBoundingClientRect();
+  pl.currentTime = Math.max(0, Math.min(1,(e.clientX-r.left)/r.width)) * pl.duration;
+});
+$('#pl-wave').addEventListener('keydown', e=>{
+  if(!pl.duration) return;
+  if(e.key==='ArrowRight'){ pl.currentTime=Math.min(pl.duration, pl.currentTime+5); e.preventDefault(); }
+  if(e.key==='ArrowLeft'){ pl.currentTime=Math.max(0, pl.currentTime-5); e.preventDefault(); }
+  if(e.key===' '){ pl.paused?pl.play():pl.pause(); e.preventDefault(); }
+});
 function applyFilter(){ recPage=1; loadRecordings(); }
 $('#btn-apply-filter').onclick = applyFilter;
 $('#rec-pagesize').onchange = ()=>{ if(recLoaded) applyFilter(); };
@@ -245,7 +337,7 @@ function callLog(did){
   $('#cl-body').innerHTML = '<div class="empty">Chọn khoảng ngày rồi bấm Lấy nhật ký.</div>';
   $('#cl-modal').classList.remove('hidden');
 }
-$('#cl-close').onclick = ()=>{ $('#cl-player').pause(); $('#cl-modal').classList.add('hidden'); };
+$('#cl-close').onclick = $('#cl-x').onclick = ()=>{ $('#cl-player').pause(); $('#cl-modal').classList.add('hidden'); };
 $('#cl-load').onclick = async ()=>{
   if(!clDevice) return;
   const from=readDate('#cl-from',true); if(from===null) return;
@@ -262,15 +354,15 @@ $('#cl-load').onclick = async ()=>{
 };
 function renderCallLog(items){
   if(!items.length){ $('#cl-body').innerHTML='<div class="empty">Không có cuộc gọi trong khoảng này.</div>'; return; }
-  let h = `<table><thead><tr><th>Thời điểm</th><th>Hướng</th><th>Số ĐT</th><th>Kênh</th><th>Thời lượng</th><th>Dung lượng</th><th></th></tr></thead><tbody>`;
+  let h = `<table><thead><tr><th class="c-left">Thời điểm</th><th>Hướng</th><th>Số ĐT</th><th>Kênh</th><th>Thời lượng</th><th>Dung lượng</th><th></th></tr></thead><tbody>`;
   items.forEach((x,i)=>{
-    const dir = x.direction==='Gọi đi' ? '<span class="dir out">Gọi đi</span>'
-              : x.direction==='Gọi đến' ? '<span class="dir in">Gọi đến</span>' : (x.direction||'');
+    const dir = x.direction==='Gọi đi' ? '<span class="dir-out">Gọi đi</span>'
+              : x.direction==='Gọi đến' ? '<span class="dir-in">Gọi đến</span>' : esc(x.direction||'');
     let act;
     if(x.downloaded) act = `<button class="link" onclick="clPlayIdx(${i})">Nghe</button>`;
     else if(x.downloadable) act = `<button id="clbtn${i}" class="link" onclick="clFetch(${i})">Tải về</button>`;
     else act = '<span class="muted">Không có file</span>';
-    h += `<tr><td class="num">${fmtCall(x.call_time)}</td><td>${dir}</td><td class="num">${esc(x.phone||'-')}</td><td>${esc(x.channel||'-')}</td>
+    h += `<tr><td class="c-left num">${fmtCall(x.call_time)}</td><td>${dir}</td><td class="num">${esc(x.phone||'-')}</td><td>${esc(x.channel||'-')}</td>
       <td class="num">${fmtDur(x.rec_time)}</td><td class="num">${fmtBytes(x.filesize)}</td><td>${act}</td></tr>`;
   });
   h += '</tbody></table>';
@@ -355,15 +447,15 @@ async function loadUsers(){
   const dname = id => (devs.find(d=>d.id===id)||{}).name || ('#'+id);
   const tb = $('#user-list'); tb.innerHTML='';
   users.forEach(u=>{
-    const role = u.is_admin ? 'Quản trị' : (u.can_manage ? 'Quản lý thiết bị' : 'Chỉ xem');
+    const role = u.is_admin ? 'Quản trị viên' : (u.can_manage ? 'Thêm/sửa thiết bị' : 'Chỉ xem');
     const scope = u.is_admin || u.all_devices ? 'Tất cả'
                 : (u.device_ids.length ? u.device_ids.map(dname).map(esc).join(', ') : 'Chưa gán');
     tb.innerHTML += `<tr>
-      <td><b>${esc(u.username)}</b></td><td>${esc(u.full_name||'')}</td>
-      <td>${role}</td><td class="sub">${scope}</td>
-      <td class="c-act"><div class="actions">
-        <button class="link" onclick="editUser(${u.id})">Sửa</button>
-        ${u.id===window._me.id ? '' : `<button class="link del" onclick="delUser(${u.id})">Xóa</button>`}
+      <td class="c-left"><div class="dname">${esc(u.username)}</div><div class="sub">${esc(u.full_name||'')}</div></td>
+      <td><span class="role ${u.is_admin?'admin':''}">${role}</span></td><td class="sub">${scope}</td>
+      <td><div class="acts">
+        <button class="icon-btn" onclick="editUser(${u.id})" aria-label="Sửa" title="Sửa">${ICON.edit}</button>
+        ${u.id===window._me.id ? '' : `<button class="icon-btn del" onclick="delUser(${u.id})" aria-label="Xóa" title="Xóa">${ICON.del}</button>`}
       </div></td></tr>`;
   });
 }
@@ -423,9 +515,20 @@ $('#btn-change-pw').onclick = async ()=>{
   if(!await loadMe()) return;
   loadDevices();
   loadConnEvents();
-  setInterval(()=>{ if($('#tab-devices').classList.contains('active')) loadDevices(); }, 15000);
-  // while a job is running, refresh every 3s so progress ("Đang tải 12/340") stays current
-  setInterval(()=>{ if($('#tab-devices').classList.contains('active') && (window._devices||[]).some(d=>d.busy)) loadDevices(); }, 3000);
-  // the right rail is always visible: refresh overview + connection events every 5s
-  setInterval(()=>{ loadDevices(); loadConnEvents(); }, 5000);
+  // devices tab: refresh every 5s (3s while a download is running so progress stays current)
+  let tick = 0;
+  setInterval(()=>{
+    tick++;
+    if(!$('#tab-devices').classList.contains('active')) return;
+    const busy = (window._devices||[]).some(d=>d.busy);
+    if((busy && tick % 3 === 0) || tick % 5 === 0){ loadDevices(); loadConnEvents(); }
+  }, 1000);
 })();
+
+// Esc closes the top-most open modal
+document.addEventListener('keydown', e=>{
+  if(e.key!=='Escape') return;
+  const open = $$('.modal:not(.hidden)'); const m = open[open.length-1]; if(!m) return;
+  if(m.id==='cl-modal') $('#cl-player').pause();
+  m.classList.add('hidden');
+});
