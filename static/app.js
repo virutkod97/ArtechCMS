@@ -42,7 +42,7 @@ async function loadMe(){
   if(r.status === 401){ location.href = '/login'; return false; }
   window._me = await r.json();
   const nm = window._me.full_name || window._me.username || '';
-  $('#me-name').textContent = nm;
+  $('#me-name').textContent = nm; $('#m-user').textContent = nm;
   $('#me').textContent = window._me.is_admin ? 'Quản trị viên' : (window._me.can_manage ? 'Quản lý thiết bị' : 'Chỉ xem');
   $('#me-initial').textContent = (nm.trim()[0] || 'U').toUpperCase();
   $$('.admin-only').forEach(e => e.style.display = isAdmin() ? '' : 'none');
@@ -512,13 +512,21 @@ $('#u-save').onclick = async ()=>{
   if(r.error){ $('#u-msg').textContent=r.error; return; }
   $('#user-modal').classList.add('hidden'); loadUsers();
 };
+function openPw(){
+  ['#pw-old','#pw-new','#pw-new2'].forEach(k=>$(k).value='');
+  $('#pw-msg').textContent=''; $('#pw-who').textContent = 'Tài khoản: ' + ((window._me||{}).username||'');
+  $('#pw-modal').classList.remove('hidden'); setTimeout(()=>$('#pw-old').focus(),30);
+}
+$('#btn-my-pw').onclick = $('#m-pw').onclick = openPw;
+$('#pw-cancel').onclick = $('#pw-x').onclick = ()=>$('#pw-modal').classList.add('hidden');
 $('#btn-change-pw').onclick = async ()=>{
   const old=$('#pw-old').value, nw=$('#pw-new').value;
-  if(!old||!nw){ $('#pw-msg').textContent='Nhập đủ hai ô.'; return; }
+  if(!old||!nw){ $('#pw-msg').textContent='Nhập mật khẩu hiện tại và mật khẩu mới.'; $('#pw-msg').style.color='var(--danger)'; return; }
+  if(nw!==$('#pw-new2').value){ $('#pw-msg').textContent='Hai lần nhập mật khẩu mới không khớp.'; $('#pw-msg').style.color='var(--danger)'; return; }
   const r = await api('/api/me/password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({old,new:nw})});
   $('#pw-msg').textContent = r.ok ? 'Đã đổi mật khẩu.' : (r.error||'Lỗi');
   $('#pw-msg').style.color = r.ok ? 'var(--ok)' : 'var(--danger)';
-  if(r.ok){ $('#pw-old').value=''; $('#pw-new').value=''; }
+  if(r.ok){ ['#pw-old','#pw-new','#pw-new2'].forEach(k=>$(k).value=''); setTimeout(()=>$('#pw-modal').classList.add('hidden'), 1200); }
 };
 
 // ---------------- boot

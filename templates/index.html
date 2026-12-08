@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Fira+Sans:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="/static/style.css?v=21">
+<link rel="stylesheet" href="/static/style.css?v=22">
 </head>
 <body>
 <div class="app">
@@ -28,13 +28,20 @@
   </nav>
   <div class="me-card">
     <div class="avatar" id="me-initial">A</div>
-    <div class="me-text"><div id="me-name" class="me-name"></div><div id="me" class="me-role"></div></div>
+    <div class="me-text"><div id="me-name" class="me-name"></div><div id="me" class="me-role"></div>
+      <button type="button" class="me-link" id="btn-my-pw">Đổi mật khẩu</button></div>
     <a class="icon-btn" href="/logout" aria-label="Đăng xuất" title="Đăng xuất">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg></a>
   </div>
+  <div class="watermark">Ngô Đình Anh - P.CNTT&amp;CĐS - anhnd5@npc.com.vn</div>
 </aside>
 
 <main class="content">
+  <div class="m-top">
+    <span class="m-user" id="m-user"></span>
+    <button type="button" class="me-link" id="m-pw">Đổi mật khẩu</button>
+    <a class="icon-btn" href="/logout" aria-label="Đăng xuất"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg></a>
+  </div>
 
   <!-- DEVICES -->
   <section id="tab-devices" class="tab-panel active">
@@ -168,15 +175,6 @@
           </table>
         </div>
 
-        <div class="card pad">
-          <h2>Đổi mật khẩu của tôi</h2>
-          <div class="row-wrap" style="margin-top:12px">
-            <label class="field">Mật khẩu hiện tại<input type="password" id="pw-old" autocomplete="current-password"></label>
-            <label class="field">Mật khẩu mới<input type="password" id="pw-new" autocomplete="new-password"></label>
-            <button id="btn-change-pw">Đổi mật khẩu</button>
-          </div>
-          <div id="pw-msg" class="sub"></div>
-        </div>
       </div>
 
       <div class="card console">
@@ -187,6 +185,7 @@
       </div>
     </div>
   </section>
+  <div class="watermark m-wm">Ngô Đình Anh - P.CNTT&amp;CĐS - anhnd5@npc.com.vn</div>
 </main>
 </div>
 
@@ -264,6 +263,21 @@
   </div>
 </div>
 
+<!-- my password modal -->
+<div id="pw-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="pw-title">
+  <div class="modal-box narrow">
+    <div class="mb-head"><div><h3 id="pw-title">Đổi mật khẩu</h3><p class="sub" id="pw-who"></p></div>
+      <button class="icon-btn" id="pw-x" aria-label="Đóng"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+    <label class="field">Mật khẩu hiện tại<input type="password" id="pw-old" autocomplete="current-password"></label>
+    <label class="field">Mật khẩu mới<input type="password" id="pw-new" autocomplete="new-password"></label>
+    <label class="field">Nhập lại mật khẩu mới<input type="password" id="pw-new2" autocomplete="new-password"></label>
+    <div id="pw-msg" role="status" class="sub"></div>
+    <div class="modal-actions"><div class="spacer"></div>
+      <button id="pw-cancel" class="ghost">Hủy</button>
+      <button id="btn-change-pw" class="primary">Đổi mật khẩu</button></div>
+  </div>
+</div>
+
 <!-- user modal -->
 <div id="user-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="user-modal-title">
   <div class="modal-box">
@@ -292,7 +306,7 @@
   </div>
 </div>
 
-<script src="/static/datepicker.js?v=21"></script>
-<script src="/static/app.js?v=21"></script>
+<script src="/static/datepicker.js?v=22"></script>
+<script src="/static/app.js?v=22"></script>
 </body>
 </html>
