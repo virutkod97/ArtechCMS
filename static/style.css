@@ -178,7 +178,9 @@ tbody tr.playing td{background:rgba(22,163,74,.07)}
 .sys-left{flex:1 1 460px;min-width:0;display:flex;flex-direction:column;gap:20px}
 .duo{display:flex;flex-wrap:wrap;gap:16px}
 .duo>.card{flex:1 1 220px}
-.duo .card>button{align-self:flex-start}
+.duo .card>button,.duo .card>.btn-link{align-self:flex-start}
+.btn-link{display:inline-flex;align-items:center;height:44px;padding:0 16px;border-radius:var(--r-sm);border:1px solid var(--accent);color:var(--accent);font-weight:600;text-decoration:none}
+.btn-link:hover{background:var(--accent-soft)}
 .row-wrap{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
 .unit-input{display:flex;align-items:center;gap:6px;height:44px;padding:0 12px;border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--surface)}
 .unit-input:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}

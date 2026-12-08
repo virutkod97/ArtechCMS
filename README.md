@@ -21,7 +21,7 @@ Cho ArtechCMS chạy nền và tự bật khi mở máy, không cần mở cửa
 2. Lấy source (`git clone https://github.com/virutkod97/ArtechCMS`), vào thư mục.
    Nên đặt ngoài `C:\Program Files` (ví dụ `C:\ArtechCMS`) để tự cập nhật không vướng quyền.
 3. Chuột phải **`install-service.bat`** -> **Run as administrator**.
-4. Mở trình duyệt: **http://localhost:8787** (đợi vài giây lần đầu).
+4. Mở trình duyệt: **https://localhost:8787** (đợi vài giây lần đầu).
 
 Chạy nền qua **Task Scheduler** (tác vụ tên **ArtechCMS**, tài khoản SYSTEM, chạy
 lúc khởi động). Không dùng pywin32-service vì kém ổn định với Python mới. Tự chạy
@@ -38,7 +38,7 @@ dữ liệu `data\` và `recordings\` vẫn giữ.
    cd ArtechCMS
    ```
 3. Chạy **`deploy_windows.bat`** (double-click). Nó tự tạo venv, cài thư viện, khởi động.
-4. Mở trình duyệt: **http://localhost:8787**
+4. Mở trình duyệt: **https://localhost:8787**
 
 > Cổng web mặc định `8787`. Đổi bằng biến môi trường `ARTECHCMS_PORT`.
 
@@ -98,3 +98,16 @@ Lần đầu mở sẽ có sẵn tài khoản quản trị **admin / admin** —
 mật khẩu ngay (tab **Hệ thống** → Đổi mật khẩu). Tab **Hệ thống** (chỉ quản trị)
 dùng để: cập nhật phần mềm, tạo người dùng, phân quyền theo từng thiết bị và quyền
 thêm/sửa/xóa thiết bị.
+
+## HTTPS
+
+ArtechCMS chạy **HTTPS** mặc định trên cùng cổng (`https://<máy-chủ>:8787`).
+
+- Lần chạy đầu tự tạo một CA nội bộ (`data/ssl/ca.crt`) và chứng chỉ máy chủ ký bởi CA đó
+  (gồm tên máy, FQDN, localhost và các IP của máy). Chứng chỉ máy chủ tự cấp lại khi sắp hết hạn
+  hoặc khi đổi tên máy/IP — CA giữ nguyên nên không phải cài lại.
+- Để trình duyệt hết cảnh báo: tải CA ở tab **Hệ thống → Tải chứng chỉ CA** (hoặc `https://<máy-chủ>:8787/ca.crt`)
+  rồi cài vào *Trusted Root Certification Authorities* (hoặc đẩy bằng GPO cho cả domain).
+- Dùng chứng chỉ riêng (ví dụ cấp từ AD CS): chép vào `data/ssl/server.crt` + `data/ssl/server.key`
+  (PEM) và tạo file rỗng `data/ssl/custom`, rồi khởi động lại dịch vụ.
+- Tắt HTTPS: đặt biến môi trường `ARTECHCMS_HTTPS=0`.

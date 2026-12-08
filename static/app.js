@@ -418,8 +418,19 @@ $('#btn-update').onclick = async ()=>{
 };
 
 // ---------------- retention settings (admin)
+async function loadTls(){
+  try{
+    const t = await api('/api/tls');
+    $('#tls-state').innerHTML = t.https
+      ? '<span class="t-ok" style="font-weight:600">Đang bật HTTPS.</span>' + (t.custom ? ' Dùng chứng chỉ riêng của bạn.' : ' Chứng chỉ do CA nội bộ ArtechCMS cấp.')
+      : '<span class="t-danger" style="font-weight:600">HTTPS đang tắt</span> — xem nhật ký hệ thống để biết lý do.';
+    $('#tls-ca').style.display = t.ca ? '' : 'none';
+    $('#tls-names').textContent = 'Chứng chỉ có hiệu lực cho: ' + [...t.names, ...t.ips].join(', ');
+  }catch(e){}
+}
 async function loadSettings(){
   if(!isAdmin()) return;
+  loadTls();
   const s = await api('/api/settings');
   $('#s-retention').value = s.retention_days;
   $('#last-cleanup').textContent = s.last_cleanup ? ('Lần dọn gần nhất: ' + fmtTime(s.last_cleanup)) : 'Chưa dọn lần nào.';

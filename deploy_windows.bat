@@ -34,7 +34,7 @@ python -m pip install -r requirements.txt
 
 REM 4) Run with auto-restart loop (exit code 3 = update/restart request)
 echo [*] Khoi dong ArtechCMS ...
-echo     Mo trinh duyet: http://localhost:8787
+echo     Mo trinh duyet: https://localhost:8787
 :runloop
 python app.py
 if "%ERRORLEVEL%"=="3" (

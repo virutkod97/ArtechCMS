@@ -11,6 +11,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from artech.db import DB
 from artech import protocol, downloader
 from artech.session import SessionManager
+from artech import tls
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(BASE, "data")
@@ -42,7 +43,7 @@ def current_user():
     uid = session.get("uid")
     return db.get_user(uid) if uid else None
 
-OPEN_PATHS = ("/login", "/logout", "/static/", "/favicon.ico")
+OPEN_PATHS = ("/login", "/logout", "/static/", "/favicon.ico", "/ca.crt")
 
 @app.before_request
 def _guard():
@@ -857,6 +858,14 @@ def api_update():
             reason = "khong phai git repo" if not is_git else "khong co git"
             log("update: %s -> dung zip" % reason)
             out = _update_via_zip()
+        try:   # cài thư viện mới (nếu requirements.txt đổi), không chặn update nếu lỗi
+            pip = subprocess.run([sys.executable, "-m", "pip", "install", "-r", os.path.join(BASE, "requirements.txt")],
+                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=600)
+            out += "\npip: %s" % ("OK" if pip.returncode == 0 else "loi (xem log)")
+            if pip.returncode != 0:
+                log("update pip loi: %s" % pip.stdout.decode("utf-8", "ignore")[-500:])
+        except Exception as e:
+            log("update pip loi: %s" % e)
         log("update OK")
         threading.Timer(1.0, lambda: os._exit(3)).start()  # launcher restarts
         return jsonify({"ok": True, "output": out})
@@ -865,11 +874,42 @@ def api_update():
         return jsonify({"ok": False, "output": "Loi update: %s" % e}), 500
 
 
+# ------------------------------------------------------------------ HTTPS
+_TLS = {"on": False}
+
+@app.route("/ca.crt")
+def ca_cert_download():
+    """Chứng chỉ CA nội bộ để cài vào Trusted Root (công khai, không chứa khóa)."""
+    p = tls.ca_path(DATA_DIR)
+    if not p:
+        return "Chua co CA noi bo (dang dung chung chi rieng hoac HTTPS tat).", 404
+    return send_file(p, mimetype="application/x-x509-ca-cert", as_attachment=True, download_name="ArtechCMS-CA.crt")
+
+@app.route("/api/tls")
+@login_required
+def api_tls():
+    names, ips = tls.local_names()
+    return jsonify({"https": _TLS["on"], "ca": bool(tls.ca_path(DATA_DIR)),
+                    "custom": os.path.exists(os.path.join(DATA_DIR, "ssl", "custom")),
+                    "names": names, "ips": ips})
+
+
 def main():
     port = int(db.get_setting("port", os.environ.get("ARTECHCMS_PORT", "8787")))
     threading.Thread(target=scheduler_loop, daemon=True).start()
-    log("ArtechCMS on http://0.0.0.0:%d" % port)
-    app.run(host="0.0.0.0", port=port, threaded=True)
+    ssl_ctx = None
+    if os.environ.get("ARTECHCMS_HTTPS", "1") != "0":
+        ssl_ctx = tls.ensure(DATA_DIR, log=log)
+        if not ssl_ctx:
+            log("[https] KHONG bat duoc HTTPS -> tam chay HTTP")
+    if ssl_ctx:
+        _TLS["on"] = True
+        app.config.update(SESSION_COOKIE_SECURE=True, SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax")
+        log("ArtechCMS on https://0.0.0.0:%d" % port)
+        app.run(host="0.0.0.0", port=port, threaded=True, ssl_context=ssl_ctx)
+    else:
+        log("ArtechCMS on http://0.0.0.0:%d" % port)
+        app.run(host="0.0.0.0", port=port, threaded=True)
 
 
 if __name__ == "__main__":

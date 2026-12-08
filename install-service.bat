@@ -109,7 +109,7 @@ REM 6) Chay ngay
 
 echo.
 echo [*] Xong. ArtechCMS da chay dang Windows Service ^(tu bat khi khoi dong Windows^).
-echo     Mo trinh duyet: http://localhost:8787  ^(doi vai giay cho lan dau^)
+echo     Mo trinh duyet: https://localhost:8787  ^(doi vai giay cho lan dau^)
 echo     Quan ly dich vu: services.msc  -^>  ten "ArtechCMS"
 echo         hoac:  nssm start^|stop^|restart ArtechCMS
 echo     Nhat ky:  data\service.log

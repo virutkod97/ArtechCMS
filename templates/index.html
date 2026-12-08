@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Fira+Sans:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="/static/style.css?v=18">
+<link rel="stylesheet" href="/static/style.css?v=19">
 </head>
 <body>
 <div class="app">
@@ -152,6 +152,13 @@
             <div class="sub" id="retention-msg"></div>
             <div class="sub" id="last-cleanup"></div>
           </div>
+          <div class="card pad">
+            <h2>Kết nối bảo mật HTTPS</h2>
+            <p class="sub" id="tls-state">Đang kiểm tra...</p>
+            <p class="sub">Cài chứng chỉ CA này vào <b>Trusted Root Certification Authorities</b> trên máy dùng (hoặc đẩy bằng GPO) để trình duyệt không cảnh báo.</p>
+            <a class="btn-link" id="tls-ca" href="/ca.crt" download>Tải chứng chỉ CA</a>
+            <p class="sub mono" id="tls-names" style="font-size:12px"></p>
+          </div>
         </div>
 
         <div class="card table-card">
@@ -286,7 +293,7 @@
   </div>
 </div>
 
-<script src="/static/datepicker.js?v=18"></script>
-<script src="/static/app.js?v=18"></script>
+<script src="/static/datepicker.js?v=19"></script>
+<script src="/static/app.js?v=19"></script>
 </body>
 </html>
