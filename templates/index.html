@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Fira+Sans:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="/static/style.css?v=20">
+<link rel="stylesheet" href="/static/style.css?v=21">
 </head>
 <body>
 <div class="app">
@@ -41,7 +41,6 @@
     <div class="page-head">
       <div class="ph-text">
         <h1>Thiết bị</h1>
-        <p class="sub">Máy ghi âm Artech đang được giữ phiên và sao lưu tự động</p>
       </div>
       <label class="search">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
@@ -53,7 +52,7 @@
 
     <div class="kpis">
       <div class="kpi"><div class="kpi-l"><i class="pip" style="background:var(--text)"></i>Tổng thiết bị</div><b id="st-total">—</b><div class="kpi-h" id="st-total-h"></div></div>
-      <div class="kpi"><div class="kpi-l"><i class="pip" style="background:var(--ok)"></i>Đang hoạt động</div><b id="st-active" class="t-ok">—</b><div class="kpi-h">Đang giữ phiên 6066</div></div>
+      <div class="kpi"><div class="kpi-l"><i class="pip" style="background:var(--ok)"></i>Đang hoạt động</div><b id="st-active" class="t-ok">—</b><div class="kpi-h"></div></div>
       <div class="kpi"><div class="kpi-l"><i class="pip" style="background:var(--warn)"></i>Đang tải</div><b id="st-dl" class="t-warn">—</b><div class="kpi-h" id="st-dl-h"></div></div>
       <div class="kpi"><div class="kpi-l"><i class="pip" style="background:var(--danger)"></i>Offline</div><b id="st-offline" class="t-danger">—</b><div class="kpi-h" id="st-offline-h"></div></div>
     </div>
@@ -70,7 +69,7 @@
       </div>
 
       <aside class="card events-card">
-        <div class="card-head"><h2>Sự kiện kết nối</h2><span class="sub">Khôi phục hiện 10 phút</span></div>
+        <div class="card-head"><h2>Sự kiện kết nối</h2></div>
         <div id="conn-events" class="events"></div>
       </aside>
     </div>
@@ -293,7 +292,7 @@
   </div>
 </div>
 
-<script src="/static/datepicker.js?v=20"></script>
-<script src="/static/app.js?v=20"></script>
+<script src="/static/datepicker.js?v=21"></script>
+<script src="/static/app.js?v=21"></script>
 </body>
 </html>

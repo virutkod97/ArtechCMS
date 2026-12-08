@@ -76,7 +76,7 @@ const ICON = {
 };
 function devStatus(d){
   if(d.busy) return ['busy','Đang tải', 'Đang thao tác — phiên vẫn được giữ'];
-  if(d.online===true) return ['on','Online','Đang giữ phiên 6066'];
+  if(d.online===true) return ['on','Online','Đang kết nối'];
   if(d.online===false) return ['off','Offline', 'Mất kết nối — tự thử lại chu kỳ sau' + (d.online_msg ? ': '+d.online_msg : '')];
   return d.enabled ? ['idle','Chưa kiểm tra','Đang chờ lần kiểm tra đầu tiên'] : ['idle','Tạm dừng','Auto Backup đang tắt'];
 }
@@ -126,7 +126,7 @@ function renderStats(devs){
   $('#st-dl').textContent = busy.length;
   $('#st-dl-h').textContent = busy.length ? busy.map(d=>d.name).join(', ') : 'Không có lệnh tải';
   $('#st-offline').textContent = off.length;
-  $('#st-offline-h').textContent = off.length ? 'Tự thử lại sau 3 phút' : 'Tất cả đều kết nối';
+  $('#st-offline-h').textContent = off.length ? '' : 'Tất cả đều kết nối';
 }
 const fmtShort = t => { if(!t) return '—'; const d=new Date(t*1000); return `${p2(d.getDate())}/${p2(d.getMonth()+1)} ${p2(d.getHours())}:${p2(d.getMinutes())}`; };
 const fmtHM = t => { const d=new Date(t*1000); return `${p2(d.getHours())}:${p2(d.getMinutes())}`; };
