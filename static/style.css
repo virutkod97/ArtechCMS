@@ -45,7 +45,7 @@ svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .me-link{height:auto;padding:0;margin-top:2px;border:0;background:none;color:var(--accent);font-size:12px;font-weight:600}
 .me-link:hover{background:none;text-decoration:underline}
 .watermark{font-size:10.5px;line-height:1.4;color:var(--faint);padding:0 6px;user-select:none}
-.side .watermark{margin-top:-14px}
+.side .watermark{margin:-14px -6px 0;padding:0;font-size:8.5px;white-space:nowrap;text-align:center;letter-spacing:-.01em}
 .m-top,.m-wm{display:none}
 .login-wm{position:fixed;left:0;right:0;bottom:12px;text-align:center;font-size:11.5px}
 .content{flex:1;min-width:0;padding:28px 32px 48px}
