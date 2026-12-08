@@ -128,48 +128,39 @@ def _stop_flag(did):
 # Per-device reachability, refreshed by the scheduler health-check every ~20s and
 # by every real operation.  up=True (green) / False (red) / None (unknown, e.g. paused).
 _online = {}
-_conn_events = []            # lịch sử mất/khôi phục kết nối (mới nhất ở cuối), giới hạn MAX_CONN_EVENTS
-_conn_guard = threading.Lock()
-MAX_CONN_EVENTS = 200
-
-def _device_name(did):
-    d = db.get_device(did)
-    return d["name"] if d else ("#%d" % did)
 
 def _set_online(did, up, msg=""):
     """Lưu trạng thái và PHÁT HIỆN chuyển trạng thái để ghi sự kiện + tự tải bù.
-    - True/None -> False: ghi sự kiện 'mất kết nối' (down_ts=now).
-    - False -> True: đóng sự kiện (up_ts=now) và tự tải bù từ down_ts đến hiện tại."""
+    Sự kiện mất/khôi phục được lưu trong DB (bảng conn_events) nên thời điểm mất
+    kết nối là thời điểm thật, không bị đặt lại khi phần mềm khởi động lại.
+    - True/None -> False: ghi 'mất kết nối' (nếu chưa có sự kiện mở thì down_ts=now).
+    - False -> True: đóng sự kiện (up_ts=now) và tự tải bù từ down_ts GỐC đến hiện tại.
+    - False -> None (tạm dừng): bỏ cảnh báo đang mở."""
     prev = _online.get(did, {}).get("up", None)
     _online[did] = {"up": up, "ts": int(time.time()), "msg": msg}
     if up == prev:
         return
     now = int(time.time())
     if up is None and prev is False:
-        # thiết bị bị tạm dừng/không còn theo dõi khi đang mất kết nối: bỏ cảnh báo của nó
-        with _conn_guard:
-            _conn_events[:] = [e for e in _conn_events if not (e["did"] == did and e["up_ts"] is None)]
+        db.conn_drop_open(did)
         return
-    if up is False and prev is not False:
-        # vừa rớt kết nối
-        with _conn_guard:
-            _conn_events.append({"did": did, "name": _device_name(did),
-                                 "down_ts": now, "up_ts": None})
-            del _conn_events[:-MAX_CONN_EVENTS]
+    if up is False:
+        db.conn_open(did, now)            # giữ nguyên down_ts gốc nếu đã có sự kiện mở
         log("[online] thiet bi #%d MAT KET NOI" % did)
     elif up is True and prev is False:
-        # vừa khôi phục -> đóng sự kiện mở gần nhất, lấy down_ts để tải bù
-        down_ts = None
-        closed = None
-        with _conn_guard:
-            for evt in reversed(_conn_events):
-                if evt["did"] == did and evt["up_ts"] is None:
-                    evt["up_ts"] = now; down_ts = evt["down_ts"]; closed = evt; break
+        down_ts = db.conn_close(did, now)
         log("[online] thiet bi #%d KHOI PHUC KET NOI" % did)
         if down_ts:
-            started = _backfill_since(did, down_ts)
-            if closed is not None:
-                closed["backfill"] = bool(started)
+            db.conn_set_backfill(did, now, _backfill_since(did, down_ts))
+
+def _restore_offline_state():
+    """Khi khởi động: thiết bị nào còn sự kiện mất kết nối đang mở trong DB thì coi như
+    đang offline từ thời điểm đã lưu. Nhờ vậy lần kết nối lại đầu tiên sẽ đóng đúng sự
+    kiện cũ và tải bù từ lúc mất thật, không phải từ lúc phần mềm chạy."""
+    for did, down_ts in db.conn_open_devices().items():
+        _online[did] = {"up": False, "ts": int(down_ts), "msg": "Mất kết nối từ trước khi khởi động lại"}
+    db.conn_prune(time.time() - 90 * 86400)   # giữ lịch sử 90 ngày
+_restore_offline_state()
 
 def _get_online(did):
     return _online.get(did, {"up": None, "ts": 0, "msg": ""})
@@ -214,13 +205,9 @@ def _backfill_since(did, down_ts):
 RECOVERED_KEEP_SECS = 600   # thông báo "đã khôi phục" chỉ hiện 10 phút rồi tự biến mất
 
 def _conn_events_list():
-    """Sự kiện đang hiển thị, mới nhất trước:
-    - thiết bị còn mất kết nối (up_ts None): luôn giữ;
-    - đã khôi phục: chỉ giữ trong RECOVERED_KEEP_SECS kể từ lúc có lại, rồi xóa hẳn."""
-    cutoff = time.time() - RECOVERED_KEEP_SECS
-    with _conn_guard:
-        _conn_events[:] = [e for e in _conn_events if e["up_ts"] is None or e["up_ts"] >= cutoff]
-        return list(reversed(_conn_events))
+    """Sự kiện đang hiển thị, mới nhất trước: thiết bị còn mất kết nối luôn hiện;
+    đã khôi phục chỉ hiện trong RECOVERED_KEEP_SECS kể từ lúc có lại."""
+    return db.conn_list(time.time() - RECOVERED_KEEP_SECS)
 
 
 # ------------------------------------------------------------------ persistent login sessions
@@ -543,8 +530,6 @@ def api_update_device(did):
 def api_delete_device(did):
     require_manage(); require_device(did)
     sessions.drop(did)   # close + forget the held login before removing the device
-    with _conn_guard:
-        _conn_events[:] = [e for e in _conn_events if e["did"] != did]
     _online.pop(did, None)
     db.delete_device(did)
     return jsonify({"ok": True})

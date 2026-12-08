@@ -63,6 +63,14 @@ class DB:
             device_id INTEGER NOT NULL,
             UNIQUE(user_id, device_id)
         );
+        CREATE TABLE IF NOT EXISTS conn_events(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            device_id INTEGER NOT NULL,
+            down_ts INTEGER NOT NULL,
+            up_ts INTEGER,
+            backfill INTEGER DEFAULT 0
+        );
+        CREATE INDEX IF NOT EXISTS ix_conn_events_dev ON conn_events(device_id, up_ts);
         """)
         self.c.commit()
         self._migrate()
@@ -160,6 +168,62 @@ class DB:
         with _LOCK:
             self.c.execute("DELETE FROM devices WHERE id=?", (did,))
             self.c.execute("DELETE FROM recordings WHERE device_id=?", (did,))
+            self.c.execute("DELETE FROM conn_events WHERE device_id=?", (did,))
+            self.c.commit()
+
+    # ---- connection events (mất / khôi phục kết nối), lưu bền qua khởi động lại
+    def conn_open(self, did, down_ts):
+        """Ghi một lần mất kết nối. Nếu thiết bị đã có sự kiện đang mở thì giữ nguyên
+        thời điểm mất gốc (không ghi đè). Trả về id sự kiện đang mở."""
+        with _LOCK:
+            r = self.c.execute("SELECT id FROM conn_events WHERE device_id=? AND up_ts IS NULL "
+                               "ORDER BY down_ts LIMIT 1", (did,)).fetchone()
+            if r:
+                return r[0]
+            cur = self.c.execute("INSERT INTO conn_events(device_id, down_ts) VALUES(?,?)", (did, int(down_ts)))
+            self.c.commit(); return cur.lastrowid
+
+    def conn_close(self, did, up_ts):
+        """Đóng sự kiện đang mở của thiết bị. Trả về down_ts gốc (hoặc None)."""
+        with _LOCK:
+            r = self.c.execute("SELECT id, down_ts FROM conn_events WHERE device_id=? AND up_ts IS NULL "
+                               "ORDER BY down_ts LIMIT 1", (did,)).fetchone()
+            if not r:
+                return None
+            self.c.execute("UPDATE conn_events SET up_ts=? WHERE device_id=? AND up_ts IS NULL", (int(up_ts), did))
+            self.c.commit(); return r[1]
+
+    def conn_set_backfill(self, did, up_ts, ok):
+        with _LOCK:
+            self.c.execute("UPDATE conn_events SET backfill=? WHERE device_id=? AND up_ts=?", (1 if ok else 0, did, int(up_ts)))
+            self.c.commit()
+
+    def conn_drop_open(self, did):
+        """Bỏ cảnh báo đang mở (thiết bị bị tạm dừng)."""
+        with _LOCK:
+            self.c.execute("DELETE FROM conn_events WHERE device_id=? AND up_ts IS NULL", (did,))
+            self.c.commit()
+
+    def conn_list(self, recovered_since):
+        """Sự kiện cần hiển thị: đang mở + đã khôi phục sau mốc recovered_since. Mới nhất trước."""
+        with _LOCK:
+            rows = self.c.execute(
+                "SELECT e.id, e.device_id AS did, d.name AS name, e.down_ts, e.up_ts, e.backfill "
+                "FROM conn_events e JOIN devices d ON d.id=e.device_id "
+                "WHERE e.up_ts IS NULL OR e.up_ts>=? ORDER BY COALESCE(e.up_ts, e.down_ts) DESC, e.id DESC",
+                (int(recovered_since),)).fetchall()
+        return [dict(r) for r in rows]
+
+    def conn_open_devices(self):
+        """{device_id: down_ts} của các thiết bị đang mất kết nối (để khôi phục trạng thái khi khởi động)."""
+        with _LOCK:
+            rows = self.c.execute("SELECT device_id, MIN(down_ts) FROM conn_events WHERE up_ts IS NULL GROUP BY device_id").fetchall()
+        return {r[0]: r[1] for r in rows}
+
+    def conn_prune(self, older_than):
+        """Xóa lịch sử đã đóng quá cũ."""
+        with _LOCK:
+            self.c.execute("DELETE FROM conn_events WHERE up_ts IS NOT NULL AND up_ts<?", (int(older_than),))
             self.c.commit()
 
     def set_device_status(self, did, status):
